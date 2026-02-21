@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>チューリングマシン エミュレータ</title>
+<style>
+    body {
+        font-family: sans-serif;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        margin: 0;
+        padding: 20px;
+        background-color: #f8f9fa;
+    }
+    .section {
+        width: 800px;
+        background: white;
+        padding: 20px;
+        margin-bottom: 20px;
+        border-radius: 8px;
+        box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+    }
+    h2 {
+        margin-top: 0;
+        font-size: 1.2em;
+        border-bottom: 1px solid #ccc;
+        padding-bottom: 5px;
+    }
+    
+    /* 使い方ガイド */
+    .guide-box {
+        background-color: #e9ecef;
+        padding: 15px;
+        border-radius: 5px;
+        font-size: 0.9em;
+        line-height: 1.5;
+    }
+    .guide-box ul {
+        margin-top: 5px;
+        padding-left: 20px;
+    }
+
+    .input-group {
+        margin-bottom: 15px;
+    }
+    .input-group label {
+        display: block;
+        margin-bottom: 5px;
+        font-weight: bold;
+    }
+    textarea, input[type="text"], select {
+        width: 100%;
+        font-family: monospace;
+        padding: 10px;
+        box-sizing: border-box;
+        border: 1px solid #ccc;
+        border-radius: 4px;
+    }
+    select {
+        font-family: sans-serif;
+        cursor: pointer;
+    }
+    textarea {
+        height: 250px;
+        resize: vertical;
+    }
+    
+    /* マシン表示部 */
+    #machine-view {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        width: 100%;
+    }
+    #processor {
+        background: #333;
+        color: #0f0;
+        padding: 10px 20px;
+        border-radius: 4px;
+        font-family: monospace;
+        font-size: 1.2em;
+        margin-bottom: 10px;
+    }
+    
+    #tape-viewport {
+        width: 100%;
+        overflow-x: auto;
+        background: #e9ecef;
+        border: 2px solid #999;
+        position: relative;
+        padding-top: 35px; /* ヘッド表示用の余白 */
+        padding-bottom: 15px;
+        scroll-behavior: smooth;
+    }
+    #tape-content {
+        display: inline-flex;
+        position: relative;
+        padding-left: 20px; 
+        padding-right: 20px;
+    }
+    
+    /* ヘッドポインタ（位置調整済） */
+    #head-pointer {
+        position: absolute;
+        top: -20px;
+        width: 0; 
+        height: 0; 
+        border-left: 10px solid transparent;
+        border-right: 10px solid transparent;
+        border-top: 15px solid #d9534f;
+        transition: left 0.1s linear;
+        z-index: 10;
+    }
+    
+    /* セル構造（添え字を下に変更） */
+    .cell-col {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        width: 50px;
+        flex-shrink: 0;
+    }
+    .cell {
+        width: 50px;
+        height: 50px;
+        border: 1px solid #aaa;
+        background: white;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.5em;
+        font-family: monospace;
+        box-sizing: border-box;
+    }
+    .cell.active {
+        background-color: #fff3cd;
+        border-color: #ffeeba;
+    }
+    .cell-index {
+        font-size: 0.8em;
+        color: #666;
+        margin-top: 4px;
+        font-family: monospace;
+    }
+
+    /* テキスト表示部 */
+    #tape-text-area {
+        width: 100%;
+        margin-top: 15px;
+        background: #fdfdfd;
+        border: 1px solid #ccc;
+        padding: 10px;
+        border-radius: 4px;
+        box-sizing: border-box;
+    }
+    .text-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 5px;
+        font-size: 0.9em;
+    }
+    #tape-text-content {
+        font-family: monospace;
+        word-break: break-all;
+        color: #333;
+        background: #fff;
+        padding: 8px;
+        border: 1px inset #eee;
+        min-height: 20px;
+    }
+    
+    /* コントロール部 */
+    .controls {
+        display: flex;
+        justify-content: center;
+        gap: 10px;
+    }
+    button {
+        padding: 10px 15px;
+        font-size: 0.95em;
+        cursor: pointer;
+        border: none;
+        border-radius: 4px;
+        background-color: #007bff;
+        color: white;
+        transition: background-color 0.2s;
+    }
+    button:hover {
+        background-color: #0056b3;
+    }
+    button:disabled {
+        background-color: #ccc;
+        cursor: not-allowed;
+    }
+    .copy-btn {
+        background-color: #28a745;
+        padding: 5px 10px;
+        font-size: 0.9em;
+    }
+    .copy-btn:hover {
+        background-color: #218838;
+    }
+    #status-message {
+        margin-top: 15px;
+        text-align: center;
+        font-weight: bold;
+        color: #d9534f;
+    }
+
+    /* トースト通知 */
+    #toast {
+        visibility: hidden;
+        min-width: 250px;
+        background-color: #333;
+        color: #fff;
+        text-align: center;
+        border-radius: 4px;
+        padding: 12px;
+        position: fixed;
+        z-index: 1000;
+        left: 50%;
+        bottom: 30px;
+        transform: translateX(-50%);
+        opacity: 0;
+        transition: opacity 0.3s, visibility 0.3s;
+    }
+    #toast.show {
+        visibility: visible;
+        opacity: 1;
+    }
+    #toast.error {
+        background-color: #d9534f;
+    }
+</style>
+</head>
+<body>
+
+<div class="section">
+    <h2>使い方ガイド</h2>
+    <div class="guide-box">
+        <strong>基本的な手順：</strong>
+        <ol>
+            <li><strong>プリセット選択</strong> または <strong>数学的定義</strong> からマシンのルールを設定します。</li>
+            <li>「起動 (リセット)」ボタンを押して、テープとヘッドの初期位置をセットします。</li>
+            <li>「1ステップ進める」や「自動再生 / 高速再生」ボタンで動作を確認します。</li>
+        </ol>
+        <strong>各部の見方：</strong>
+        <ul>
+            <li><strong>State</strong>: マシンの現在の状態（制御状態）を示します。</li>
+            <li><strong>赤い下向き三角</strong>: ヘッドの現在位置です。読み書きを行うセルを指します。</li>
+            <li><strong>テープ</strong>: 横スクロール可能です。計算の履歴を確認できます。</li>
+        </ul>
+    </div>
+</div>
+
+<div class="section">
+    <h2>数学的定義</h2>
+    <div class="input-group">
+        <label>プリセットの選択:</label>
+        <select id="preset-selector" onchange="loadSelectedPreset()">
+            <option value="">カスタム入力 (プリセットを選択してください)</option>
+        </select>
+    </div>
+    <div class="input-group">
+        <label>初期テープ内容:</label>
+        <input type="text" id="initial-tape" placeholder="例: 11*111">
+    </div>
+    <div class="input-group">
+        <label>定義 (JSON形式):</label>
+        <textarea id="machine-def"></textarea>
+    </div>
+</div>
+
+<div class="section">
+    <h2>ビジュアライザ</h2>
+    <div id="machine-view">
+        <div id="processor">State: <span id="current-state-display">-</span></div>
+        <div id="tape-viewport">
+            <div id="tape-content">
+                <div id="head-pointer"></div>
+                </div>
+        </div>
+    </div>
+    
+    <div id="tape-text-area">
+        <div class="text-header">
+            <span>テープのテキスト表現 <span id="tape-text-length"></span></span>
+            <button class="copy-btn" onclick="copyTapeText()">コピー</button>
+        </div>
+        <div id="tape-text-content"></div>
+    </div>
+    
+    <div id="status-message"></div>
+</div>
+
+<div class="section controls">
+    <button id="btn-load" onclick="initializeMachine()">起動 (リセット)</button>
+    <button id="btn-step" onclick="userStepMachine()" disabled>1ステップ進める</button>
+    <button id="btn-play" onclick="playMachine(200)" disabled>自動再生</button>
+    <button id="btn-fast" onclick="playMachine(20)" disabled>高速再生</button>
+    <button id="btn-pause" onclick="pauseMachine()" disabled>一時停止</button>
+</div>
+
+<div id="toast"></div>
+
+<script>
+    let machineConfig = null;
+    let tapeData = {}; 
+    let headPosition = 0;
+    let currentState = "";
+    let playIntervalId = null;
+    let isHalted = false;
+    let renderedCellsCount = 0;
+    const cellWidth = 50; 
+    let presets = [];
+
+    // 初期読み込み処理
+    window.onload = function() {
+        fetch('presets.json')
+            .then(response => response.json())
+            .then(data => {
+                presets = data;
+                const selector = document.getElementById('preset-selector');
+                presets.forEach((preset, index) => {
+                    const option = document.createElement('option');
+                    option.value = index;
+                    option.textContent = preset.name;
+                    selector.appendChild(option);
+                });
+                // 初期状態で1つ目のプリセットをロード
+                if (presets.length > 0) {
+                    selector.value = 0;
+                    loadSelectedPreset();
+                }
+            })
+            .catch(err => {
+                console.warn("プリセットファイルの読み込みをスキップしました (ローカル環境制限の可能性があります): ", err);
+            });
+    };
+
+    function loadSelectedPreset() {
+        const selector = document.getElementById('preset-selector');
+        const selectedIndex = selector.value;
+        if (selectedIndex !== "") {
+            const preset = presets[selectedIndex];
+            document.getElementById('initial-tape').value = preset.initial_tape;
+            document.getElementById('machine-def').value = preset.definition;
+        }
+    }
+
+    function initializeMachine() {
+        pauseMachine();
+        document.getElementById('status-message').innerText = "";
+        isHalted = false;
+
+        try {
+            machineConfig = JSON.parse(document.getElementById('machine-def').value);
+        } catch (e) {
+            showToast("JSONのパースに失敗しました。フォーマットを確認してください。", true);
+            return;
+        }
+
+        tapeData = {};
+        const initialStr = document.getElementById('initial-tape').value;
+        for (let i = 0; i < initialStr.length; i++) {
+            tapeData[i] = initialStr[i];
+        }
+
+        headPosition = 0;
+        currentState = machineConfig.initial_state;
+
+        const tapeContent = document.getElementById('tape-content');
+        const headPointer = document.getElementById('head-pointer');
+        tapeContent.innerHTML = '';
+        tapeContent.appendChild(headPointer);
+        
+        renderedCellsCount = 0;
+        const initialRenderCount = Math.max(initialStr.length + 10, 20);
+        ensureCellsRendered(initialRenderCount);
+
+        updateStateDisplay();
+        updateHeadPointer();
+        updateTapeTextDisplay();
+        updateButtonsState(true);
+        focusHead();
+    }
+
+    function getSymbolAt(pos) {
+        return tapeData[pos] !== undefined ? tapeData[pos] : machineConfig.blank_symbol;
+    }
+
+    function setSymbolAt(pos, symbol) {
+        tapeData[pos] = symbol;
+        const cell = document.getElementById('cell-' + pos);
+        if (cell) {
+            cell.innerText = symbol;
+        }
+    }
+
+    function ensureCellsRendered(targetCount) {
+        const tapeContent = document.getElementById('tape-content');
+        while (renderedCellsCount <= targetCount) {
+            const col = document.createElement('div');
+            col.className = 'cell-col';
+            
+            const cell = document.createElement('div');
+            cell.className = 'cell';
+            cell.id = 'cell-' + renderedCellsCount;
+            cell.innerText = getSymbolAt(renderedCellsCount);
+            
+            const idx = document.createElement('div');
+            idx.className = 'cell-index';
+            idx.innerText = renderedCellsCount;
+            
+            // セルを先に追加、添え字を後に追加
+            col.appendChild(cell);
+            col.appendChild(idx);
+            tapeContent.appendChild(col);
+            
+            renderedCellsCount++;
+        }
+    }
+
+    function updateStateDisplay() {
+        document.getElementById('current-state-display').innerText = currentState;
+    }
+
+    function updateHeadPointer() {
+        const pointer = document.getElementById('head-pointer');
+        // セルの中心に三角形の頂点を合わせる計算
+        // padding-left(20px) + (セルのインデックス * 50px) + セル半分の幅(25px) - 三角形の半分の幅(10px) = 35 + index * 50
+        pointer.style.left = (35 + headPosition * cellWidth) + 'px';
+        
+        document.querySelectorAll('.cell.active').forEach(el => el.classList.remove('active'));
+        const currentCell = document.getElementById('cell-' + headPosition);
+        if (currentCell) {
+            currentCell.classList.add('active');
+        }
+    }
+
+    function userStepMachine() {
+        stepMachine();
+        focusHead();
+    }
+
+    function stepMachine() {
+        if (isHalted) return;
+
+        ensureCellsRendered(headPosition + 5);
+
+        const currentSymbol = getSymbolAt(headPosition);
+        const stateTransitions = machineConfig.transitions[currentState];
+
+        if (!stateTransitions || !stateTransitions[currentSymbol]) {
+            haltMachine(`エラー: 状態 '${currentState}' で記号 '${currentSymbol}' の遷移が未定義です。`);
+            return;
+        }
+
+        const [nextState, writeSymbol, moveDir] = stateTransitions[currentSymbol];
+
+        setSymbolAt(headPosition, writeSymbol);
+        currentState = nextState;
+
+        if (moveDir === 'R') {
+            headPosition++;
+        } else if (moveDir === 'L') {
+            if (headPosition === 0) {
+                haltMachine("エラー: テープの左端（0番セル）を超えて移動できません。");
+                updateStateDisplay();
+                updateTapeTextDisplay();
+                return;
+            }
+            headPosition--;
+        }
+
+        updateStateDisplay();
+        updateHeadPointer();
+        updateTapeTextDisplay();
+
+        if (machineConfig.accept_states.includes(currentState)) {
+            haltMachine("マシンは受理状態 (Accept) で停止しました。");
+        } else if (machineConfig.reject_states.includes(currentState)) {
+            haltMachine("マシンは拒否状態 (Reject) で停止しました。");
+        }
+    }
+
+    function playMachine(speedMs) {
+        if (isHalted) return;
+        pauseMachine();
+        playIntervalId = setInterval(() => {
+            stepMachine();
+            focusHead();
+        }, speedMs);
+        
+        document.getElementById('btn-play').disabled = true;
+        document.getElementById('btn-fast').disabled = true;
+        document.getElementById('btn-step').disabled = true;
+        document.getElementById('btn-pause').disabled = false;
+    }
+
+    function pauseMachine() {
+        if (playIntervalId) {
+            clearInterval(playIntervalId);
+            playIntervalId = null;
+        }
+        if (!isHalted && machineConfig) {
+            updateButtonsState(true);
+        }
+    }
+
+    function haltMachine(message) {
+        isHalted = true;
+        pauseMachine();
+        document.getElementById('status-message').innerText = message;
+        updateButtonsState(false);
+    }
+
+    function updateButtonsState(isActive) {
+        document.getElementById('btn-step').disabled = !isActive;
+        document.getElementById('btn-play').disabled = !isActive;
+        document.getElementById('btn-fast').disabled = !isActive;
+        document.getElementById('btn-pause').disabled = true;
+    }
+
+    function focusHead() {
+        const viewport = document.getElementById('tape-viewport');
+        const headOffset = headPosition * cellWidth;
+        const viewportWidth = viewport.clientWidth;
+        viewport.scrollLeft = headOffset - (viewportWidth / 2) + (cellWidth / 2) + 20;
+    }
+
+    function getTapeString() {
+        let str = "";
+        let lastNonBlank = -1;
+        let maxIndex = Math.max(...Object.keys(tapeData).map(Number), 0);
+        
+        for (let i = 0; i <= maxIndex; i++) {
+            const sym = getSymbolAt(i);
+            str += sym;
+            if (sym !== machineConfig.blank_symbol) {
+                lastNonBlank = i;
+            }
+        }
+        
+        if (lastNonBlank === -1) return machineConfig.blank_symbol;
+        return str.substring(0, lastNonBlank + 1);
+    }
+
+    function updateTapeTextDisplay() {
+        const fullText = getTapeString();
+        const displayEl = document.getElementById('tape-text-content');
+        const lengthEl = document.getElementById('tape-text-length');
+        
+        lengthEl.innerText = `(長さ: ${fullText.length}文字)`;
+        
+        if (fullText.length > 100) {
+            displayEl.innerText = fullText.substring(0, 100) + " ... (以下省略)";
+        } else {
+            displayEl.innerText = fullText;
+        }
+    }
+
+    function showToast(message, isError = false) {
+        const toast = document.getElementById("toast");
+        toast.innerText = message;
+        if (isError) {
+            toast.classList.add("error");
+        } else {
+            toast.classList.remove("error");
+        }
+        toast.className = "show " + (isError ? "error" : "");
+        setTimeout(function(){ 
+            toast.className = toast.className.replace("show", ""); 
+        }, 3000);
+    }
+
+    function copyTapeText() {
+        const fullText = getTapeString();
+        if (fullText.length >= 20000) {
+            showToast(`テープ内容が2万文字を超えているためコピーできません（${fullText.length}文字）`, true);
+            return;
+        }
+        
+        navigator.clipboard.writeText(fullText).then(() => {
+            showToast("コピーしました");
+        }).catch(err => {
+            showToast("コピーに失敗しました", true);
+        });
+    }
+</script>
+</body>
+</html>
